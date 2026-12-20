@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by Git) and fill in.
+subscription_id   = "00000000-0000-0000-0000-000000000000"
+github_repository = "your-github-user/entra-expiry-watcher"
+
+# Optional
+# location            = "southeastasia"
+# enable_apple_tokens = true
+# budget_alert_emails = ["it-alerts@example.com"]

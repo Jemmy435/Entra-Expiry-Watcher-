@@ -1,0 +1,117 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#servicePrincipals",
+  "value": [
+    {
+      "id": "66666666-6666-4666-8666-666666666661",
+      "appId": "ffffffff-6666-4666-8666-666666666661",
+      "displayName": "Expense portal",
+      "appOwnerOrganizationId": "99999999-9999-4999-8999-999999999999",
+      "servicePrincipalType": "Application",
+      "preferredSingleSignOnMode": "saml",
+      "preferredTokenSigningKeyThumbprint": "5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A",
+      "passwordCredentials": [
+        {
+          "keyId": "51000000-0000-4000-8000-000000000001",
+          "displayName": null,
+          "startDateTime": "2024-04-15T00:00:00Z",
+          "endDateTime": "2027-04-15T00:00:00Z"
+        }
+      ],
+      "keyCredentials": [
+        {
+          "keyId": "51000000-0000-4000-8000-000000000001",
+          "displayName": "CN=Microsoft Azure Federated SSO Certificate",
+          "type": "AsymmetricX509Cert",
+          "usage": "Sign",
+          "customKeyIdentifier": "WlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+          "startDateTime": "2024-04-15T00:00:00Z",
+          "endDateTime": "2027-04-15T00:00:00Z"
+        },
+        {
+          "keyId": "51000000-0000-4000-8000-000000000002",
+          "displayName": "CN=Microsoft Azure Federated SSO Certificate",
+          "type": "AsymmetricX509Cert",
+          "usage": "Verify",
+          "customKeyIdentifier": "WlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+          "startDateTime": "2024-04-15T00:00:00Z",
+          "endDateTime": "2027-04-15T00:00:00Z"
+        },
+        {
+          "keyId": "52000000-0000-4000-8000-000000000001",
+          "displayName": "CN=Microsoft Azure Federated SSO Certificate",
+          "type": "AsymmetricX509Cert",
+          "usage": "Sign",
+          "customKeyIdentifier": "W1tbW1tbW1tbW1tbW1tbW1tbW1s=",
+          "startDateTime": "2027-02-01T00:00:00Z",
+          "endDateTime": "2030-02-01T00:00:00Z"
+        },
+        {
+          "keyId": "52000000-0000-4000-8000-000000000002",
+          "displayName": "CN=Microsoft Azure Federated SSO Certificate",
+          "type": "AsymmetricX509Cert",
+          "usage": "Verify",
+          "customKeyIdentifier": "W1tbW1tbW1tbW1tbW1tbW1tbW1s=",
+          "startDateTime": "2027-02-01T00:00:00Z",
+          "endDateTime": "2030-02-01T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "66666666-6666-4666-8666-666666666662",
+      "appId": "ffffffff-6666-4666-8666-666666666662",
+      "displayName": "id-something",
+      "appOwnerOrganizationId": null,
+      "servicePrincipalType": "ManagedIdentity",
+      "preferredSingleSignOnMode": null,
+      "preferredTokenSigningKeyThumbprint": null,
+      "passwordCredentials": [],
+      "keyCredentials": [
+        {
+          "keyId": "53000000-0000-4000-8000-000000000001",
+          "displayName": "managed",
+          "type": "AsymmetricX509Cert",
+          "usage": "Verify",
+          "customKeyIdentifier": "oaGhoaGhoaGhoaGhoaGhoaGhoaE=",
+          "startDateTime": "2027-01-01T00:00:00Z",
+          "endDateTime": "2027-03-03T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "66666666-6666-4666-8666-666666666663",
+      "appId": "ffffffff-6666-4666-8666-666666666663",
+      "displayName": "Vendor multi-tenant app",
+      "appOwnerOrganizationId": "f8cdef31-a31e-4b4a-93e4-5f571e91255a",
+      "servicePrincipalType": "Application",
+      "preferredSingleSignOnMode": null,
+      "preferredTokenSigningKeyThumbprint": null,
+      "passwordCredentials": [
+        {
+          "keyId": "54000000-0000-4000-8000-000000000001",
+          "displayName": "vendor",
+          "startDateTime": "2026-03-01T00:00:00Z",
+          "endDateTime": "2027-03-04T00:00:00Z"
+        }
+      ],
+      "keyCredentials": []
+    },
+    {
+      "id": "77777777-7777-4777-8777-777777777777",
+      "appId": "abababab-7777-4777-8777-777777777777",
+      "displayName": "Legacy connector",
+      "appOwnerOrganizationId": "99999999-9999-4999-8999-999999999999",
+      "servicePrincipalType": "Application",
+      "preferredSingleSignOnMode": null,
+      "preferredTokenSigningKeyThumbprint": null,
+      "passwordCredentials": [
+        {
+          "keyId": "e7000000-0000-4000-8000-000000000001",
+          "displayName": "connector",
+          "startDateTime": "2026-03-10T00:00:00Z",
+          "endDateTime": "2027-03-10T00:00:00Z"
+        }
+      ],
+      "keyCredentials": []
+    }
+  ]
+}

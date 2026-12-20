@@ -1,0 +1,44 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#applications(id,appId,displayName,passwordCredentials,keyCredentials)",
+  "value": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "appId": "cccccccc-3333-4333-8333-333333333333",
+      "displayName": "Old integration",
+      "passwordCredentials": [
+        {
+          "keyId": "c3000000-0000-4000-8000-000000000001",
+          "displayName": null,
+          "hint": "jkl",
+          "startDateTime": "2024-12-01T00:00:00Z",
+          "endDateTime": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "keyCredentials": []
+    },
+    {
+      "id": "44444444-4444-4444-8444-444444444440",
+      "appId": "dddddddd-4444-4444-8444-444444444440",
+      "displayName": "No credentials",
+      "passwordCredentials": [],
+      "keyCredentials": []
+    },
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "appId": "eeeeeeee-5555-4555-8555-555555555555",
+      "displayName": "Sign only",
+      "passwordCredentials": [],
+      "keyCredentials": [
+        {
+          "keyId": "e5000000-0000-4000-8000-000000000001",
+          "displayName": "sign",
+          "type": "AsymmetricX509Cert",
+          "usage": "Sign",
+          "customKeyIdentifier": "oaGhoaGhoaGhoaGhoaGhoaGhoaE=",
+          "startDateTime": "2026-01-01T00:00:00Z",
+          "endDateTime": "2027-03-02T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

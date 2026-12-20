@@ -1,0 +1,17 @@
+# Terraform
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+infra/backend.hcl
+infra/terraform.tfvars
+*.tfplan
+
+# Azure Functions, local runs
+local.settings.json
+.vscode/
+bin/
+obj/
+
+# Test output
+test-results.xml
