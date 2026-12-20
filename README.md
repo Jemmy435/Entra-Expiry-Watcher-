@@ -11,7 +11,7 @@ flowchart LR
     MAIN[Merge to main] --> DEP[Deploy job<br/>environment: production]
   end
   subgraph AZ[Azure resource group]
-    FN[Function app<br/>Flex Consumption, PowerShell 7.6<br/>timer, daily 02:17 UTC]
+    FN[Function app<br/>Flex Consumption, PowerShell 7.6<br/>timer, daily 09:00 Singapore]
     ID([Managed identity])
     TBL[(Table Storage<br/>state)]
     KV[(Key Vault<br/>2 URLs)]
@@ -29,7 +29,7 @@ flowchart LR
 
 ## How a run works
 
-1. **Wake up and sign in.** A timer starts the function at 02:17 UTC. Its managed identity gets a token for Microsoft Graph. No secret is stored anywhere.
+1. **Wake up and sign in.** A timer starts the function at 09:00 Singapore time (01:00 UTC). Its managed identity gets a token for Microsoft Graph. No secret is stored anywhere.
 2. **Read.** It reads every app registration (client secrets and certificates) and every enterprise app (SAML signing certificates, and secrets on apps this tenant owns). If any page fails to load, the run stops and changes nothing.
 3. **Compare.** Each credential gets a tier from how many days it has left. The tier is compared with the one saved in Table Storage last time.
 4. **Alert.** Teams gets one card listing only the credentials whose tier just got worse. Each credential alerts at most once per tier. Every Monday a digest lists everything that needs attention.

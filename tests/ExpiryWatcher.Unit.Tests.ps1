@@ -272,7 +272,7 @@ Describe 'Invoke-WatcherRequest' {
 
 Describe 'Test-DigestDue' {
     It 'is due once on the digest day' {
-        $monday = [System.DateTimeOffset]::Parse('2027-03-08T02:17:00Z')
+        $monday = [System.DateTimeOffset]::Parse('2027-03-08T01:00:00Z')
         Test-DigestDue -Now $monday -Day Monday -LastDigestDate '2027-03-01' | Should -BeTrue
         Test-DigestDue -Now $monday -Day Monday -LastDigestDate '2027-03-08' | Should -BeFalse
         Test-DigestDue -Now $monday.AddDays(1) -Day Monday -LastDigestDate '2027-03-01' | Should -BeFalse

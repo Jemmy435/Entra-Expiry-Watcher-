@@ -74,7 +74,7 @@ Push to `main`, or run the **deploy** workflow from the Actions tab. It runs the
 
 ## 7. First run
 
-The timer runs at 02:17 UTC (09:17 in Batam and Jakarta, 10:17 in Singapore). To run it now instead:
+The timer runs at 09:00 Singapore time (01:00 UTC; 08:00 in Batam and Jakarta). To run it now instead:
 
 ```bash
 APP="$(terraform output -raw function_app_name)"

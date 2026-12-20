@@ -43,9 +43,9 @@ variable "runtime_version" {
 }
 
 variable "schedule" {
-  description = "When the watcher runs, as a six-field NCRONTAB expression in UTC. The default is 02:17 UTC every day."
+  description = "When the watcher runs, as a six-field NCRONTAB expression in UTC. The default is 01:00 UTC, which is 09:00 in Singapore, every day."
   type        = string
-  default     = "0 17 2 * * *"
+  default     = "0 0 1 * * *"
 }
 
 variable "long_lead_days" {

@@ -8,7 +8,7 @@ BeforeAll {
     $script:SavedHeader = $env:IDENTITY_HEADER
     $env:IDENTITY_ENDPOINT = 'http://localhost:8081/msi/token'
     $env:IDENTITY_HEADER = 'test-header'
-    $script:Day0 = [System.DateTimeOffset]::Parse('2027-03-01T02:17:00Z')
+    $script:Day0 = [System.DateTimeOffset]::Parse('2027-03-01T01:00:00Z')
 
     function Invoke-TestRun {
         param([Parameter(Mandatory)]$Fake, [Parameter(Mandatory)][System.DateTimeOffset]$Now, [switch]$DryRun)
