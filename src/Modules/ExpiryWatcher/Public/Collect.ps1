@@ -99,14 +99,14 @@ function ConvertFrom-GraphApplication {
             if ($null -eq $secret -or -not $secret.endDateTime) { continue }
             ConvertTo-CredentialFinding -SourceType Application -SourceId $Application.id -AppId $Application.appId `
                 -DisplayName $Application.displayName -Kind ClientSecret -KeyId $secret.keyId `
-                -CredentialName $secret.displayName -Start $secret.startDateTime -End $secret.endDateTime
+                -KeyDisplayName $secret.displayName -Start $secret.startDateTime -End $secret.endDateTime
         }
         foreach ($certificate in @($Application.keyCredentials)) {
             # Each certificate appears once with usage Verify; Sign entries would double-count it.
             if ($null -eq $certificate -or $certificate.usage -ne 'Verify' -or -not $certificate.endDateTime) { continue }
             ConvertTo-CredentialFinding -SourceType Application -SourceId $Application.id -AppId $Application.appId `
                 -DisplayName $Application.displayName -Kind Certificate -KeyId $certificate.keyId `
-                -CredentialName $certificate.displayName -Thumbprint (ConvertTo-Thumbprint -CustomKeyIdentifier $certificate.customKeyIdentifier) `
+                -KeyDisplayName $certificate.displayName -Thumbprint (ConvertTo-Thumbprint -CustomKeyIdentifier $certificate.customKeyIdentifier) `
                 -Start $certificate.startDateTime -End $certificate.endDateTime
         }
     }
@@ -149,7 +149,7 @@ function ConvertFrom-GraphServicePrincipal {
                 $isActive = (-not $activeThumbprint) -or ($thumbprint -eq $activeThumbprint)
                 ConvertTo-CredentialFinding -SourceType ServicePrincipal -SourceId $sp.id -AppId $sp.appId `
                     -DisplayName $sp.displayName -Kind SamlSigningCertificate -KeyId $certificate.keyId `
-                    -CredentialName $certificate.displayName -Thumbprint $thumbprint `
+                    -KeyDisplayName $certificate.displayName -Thumbprint $thumbprint `
                     -Start $certificate.startDateTime -End $certificate.endDateTime -IsActive $isActive
             }
             return
@@ -162,13 +162,13 @@ function ConvertFrom-GraphServicePrincipal {
             if ($null -eq $secret -or -not $secret.endDateTime) { continue }
             ConvertTo-CredentialFinding -SourceType ServicePrincipal -SourceId $sp.id -AppId $sp.appId `
                 -DisplayName $sp.displayName -Kind ServicePrincipalSecret -KeyId $secret.keyId `
-                -CredentialName $secret.displayName -Start $secret.startDateTime -End $secret.endDateTime
+                -KeyDisplayName $secret.displayName -Start $secret.startDateTime -End $secret.endDateTime
         }
         foreach ($certificate in @($sp.keyCredentials)) {
             if ($null -eq $certificate -or $certificate.usage -ne 'Verify' -or -not $certificate.endDateTime) { continue }
             ConvertTo-CredentialFinding -SourceType ServicePrincipal -SourceId $sp.id -AppId $sp.appId `
                 -DisplayName $sp.displayName -Kind ServicePrincipalCertificate -KeyId $certificate.keyId `
-                -CredentialName $certificate.displayName -Thumbprint (ConvertTo-Thumbprint -CustomKeyIdentifier $certificate.customKeyIdentifier) `
+                -KeyDisplayName $certificate.displayName -Thumbprint (ConvertTo-Thumbprint -CustomKeyIdentifier $certificate.customKeyIdentifier) `
                 -Start $certificate.startDateTime -End $certificate.endDateTime
         }
     }
@@ -192,18 +192,18 @@ function Get-AppleTokenFinding {
         -Headers $headers -AllowStatus 404 -Label 'Graph Apple push certificate'
     if ($push.StatusCode -ne 404 -and $push.Body -and $push.Body.expirationDateTime) {
         ConvertTo-CredentialFinding -SourceType Intune -SourceId 'intune' -DisplayName 'Intune' -Kind ApplePushCertificate `
-            -KeyId 'apple-push' -CredentialName 'Apple MDM push certificate' -End $push.Body.expirationDateTime
+            -KeyId 'apple-push' -KeyDisplayName 'Apple MDM push certificate' -End $push.Body.expirationDateTime
     }
 
     foreach ($ade in Get-GraphCollection -Uri 'https://graph.microsoft.com/beta/deviceManagement/depOnboardingSettings' -Token $Token -Label 'Graph Apple ADE tokens') {
         if (-not $ade.tokenExpirationDateTime) { continue }
         ConvertTo-CredentialFinding -SourceType Intune -SourceId 'intune' -DisplayName 'Intune' -Kind AppleAdeToken `
-            -KeyId ('ade-{0}' -f $ade.id) -CredentialName $ade.tokenName -End $ade.tokenExpirationDateTime
+            -KeyId ('ade-{0}' -f $ade.id) -KeyDisplayName $ade.tokenName -End $ade.tokenExpirationDateTime
     }
 
     foreach ($vpp in Get-GraphCollection -Uri 'https://graph.microsoft.com/v1.0/deviceAppManagement/vppTokens' -Token $Token -Label 'Graph Apple VPP tokens') {
         if (-not $vpp.expirationDateTime) { continue }
         ConvertTo-CredentialFinding -SourceType Intune -SourceId 'intune' -DisplayName 'Intune' -Kind AppleVppToken `
-            -KeyId ('vpp-{0}' -f $vpp.id) -CredentialName $vpp.organizationName -End $vpp.expirationDateTime
+            -KeyId ('vpp-{0}' -f $vpp.id) -KeyDisplayName $vpp.organizationName -End $vpp.expirationDateTime
     }
 }

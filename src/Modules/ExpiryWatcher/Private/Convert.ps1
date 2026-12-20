@@ -28,7 +28,7 @@ function ConvertTo-CredentialFinding {
 
         [AllowNull()]
         [AllowEmptyString()]
-        [string]$CredentialName,
+        [string]$KeyDisplayName,
 
         [AllowNull()]
         [AllowEmptyString()]
@@ -50,7 +50,7 @@ function ConvertTo-CredentialFinding {
         DisplayName    = $DisplayName
         Kind           = $Kind
         KeyId          = $KeyId
-        CredentialName = $CredentialName
+        CredentialName = $KeyDisplayName
         Thumbprint     = $Thumbprint
         StartDateTime  = ConvertTo-UtcDate -Value $Start
         EndDateTime    = ConvertTo-UtcDate -Value $End
