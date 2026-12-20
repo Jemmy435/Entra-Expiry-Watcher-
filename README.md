@@ -4,32 +4,11 @@ An expired client secret or certificate is one of the most common causes of a su
 
 This project watches them every day. A small PowerShell function in Azure reads every app secret and certificate in the tenant, and every SAML signing certificate (plus, optionally, the Apple tokens Intune depends on). It posts a Teams card when one of them moves into a more urgent tier: 30, 14 or 7 days left, or expired. It holds no secret of its own, needs only read access, and costs about $0–1 a month to run.
 
-```mermaid
-flowchart LR
-  subgraph GH[GitHub]
-    PR[Pull request] --> CI[CI: lint, tests,<br/>terraform validate, secret scan]
-    MAIN[Merge to main] --> DEP[Deploy job<br/>environment: production]
-  end
-  subgraph AZ[Azure resource group]
-    FN[Function app<br/>Flex Consumption, PowerShell 7.6<br/>timer, daily 09:00 Singapore]
-    ID([Managed identity])
-    TBL[(Table Storage<br/>state)]
-    KV[(Key Vault<br/>2 URLs)]
-    AI[Application Insights]
-  end
-  DEP -- OIDC, deploy only --> FN
-  FN -. runs as .-> ID
-  ID -- read-only --> GR[Microsoft Graph]
-  FN --> TBL
-  FN --> KV
-  FN --> AI
-  FN -- card when a tier changes --> TM[Teams channel]
-  FN -- ping after each run --> HC[Healthchecks.io]
-```
+![Architecture: GitHub Actions deploys a PowerShell function app into an Azure resource group. Every day at 09:00 Singapore time the function reads the Teams and heartbeat URLs from Key Vault, reads every app secret and certificate in Entra ID through Microsoft Graph, compares them with the last run in Table storage, posts a Teams card when one gets more urgent, and pings Healthchecks.io.](docs/architecture.drawio.svg)
 
 ## How a run works
 
-1. **Wake up and sign in.** A timer starts the function at 09:00 Singapore time (01:00 UTC). Its managed identity gets a token for Microsoft Graph. No secret is stored anywhere.
+1. **Wake up and sign in.** A timer starts the function at 09:00 Singapore time (01:00 UTC). Its managed identity gets tokens for Key Vault, which holds the Teams and heartbeat URLs, and for Microsoft Graph. The function itself holds no password or client secret.
 2. **Read.** It reads every app registration (client secrets and certificates) and every enterprise app (SAML signing certificates, and secrets on apps this tenant owns). If any page fails to load, the run stops and changes nothing.
 3. **Compare.** Each credential gets a tier from how many days it has left. The tier is compared with the one saved in Table Storage last time.
 4. **Alert.** Teams gets one card listing only the credentials whose tier just got worse. Each credential alerts at most once per tier. Every Monday a digest lists everything that needs attention.
