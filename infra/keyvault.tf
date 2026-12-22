@@ -1,4 +1,4 @@
-# Holds the only two secrets in the project: the Teams webhook URL and the heartbeat ping URL.
+# Holds the only secrets in the project: the Teams webhook URL and the two Healthchecks.io ping URLs.
 # You add their values after apply (see docs/setup.md), so they never pass through Terraform state.
 
 resource "azurerm_key_vault" "this" {
@@ -21,7 +21,7 @@ resource "azurerm_role_assignment" "watcher_secrets" {
   principal_type       = "ServicePrincipal"
 }
 
-# Lets whoever runs Terraform set the two secrets straight after apply.
+# Lets whoever runs Terraform set them straight after apply.
 resource "azurerm_role_assignment" "operator_secrets" {
   scope                = azurerm_key_vault.this.id
   role_definition_name = "Key Vault Secrets Officer"

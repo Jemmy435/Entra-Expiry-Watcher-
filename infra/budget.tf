@@ -1,5 +1,6 @@
 # Expected cost is about $0-1 a month. The budget only warns; it never stops anything.
 resource "azurerm_consumption_budget_resource_group" "this" {
+  count             = var.monthly_budget > 0 ? 1 : 0
   name              = "budget-${var.name}"
   resource_group_id = azurerm_resource_group.this.id
   amount            = var.monthly_budget

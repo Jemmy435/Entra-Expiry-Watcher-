@@ -4,12 +4,17 @@ variable "subscription_id" {
 }
 
 variable "github_repository" {
-  description = "GitHub repository allowed to deploy the code, as owner/name."
+  description = "Repository allowed to deploy the code, written the way GitHub signs it: owner@owner_id/name@repository_id (docs/setup.md has the command that prints it). Leave it empty to deploy from Cloud Shell only; then nothing in GitHub is trusted."
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.github_repository))
-    error_message = "Use the form owner/name, for example jemmy435/entra-expiry-watcher."
+    condition = (
+      var.github_repository == "" ||
+      can(regex("^[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.github_repository)) ||
+      can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.github_repository))
+    )
+    error_message = "Use owner@owner_id/name@repository_id, for example octocat@583231/hello-world@1296269, or leave it empty."
   }
 }
 
@@ -76,10 +81,21 @@ variable "enable_apple_tokens" {
   default     = false
 }
 
+variable "dry_run" {
+  description = "Rehearsal: read the tenant and log the counts, but post nothing, save nothing and ping nothing."
+  type        = bool
+  default     = false
+}
+
 variable "monthly_budget" {
-  description = "Monthly budget for the resource group, in the billing currency. Alerts only; nothing is stopped."
+  description = "Monthly budget for the resource group, in the currency the subscription is billed in. Alerts only; nothing is stopped. Use 0 for no budget, for example if the subscription doesn't support them."
   type        = number
   default     = 5
+
+  validation {
+    condition     = var.monthly_budget >= 0
+    error_message = "Use 0 or more."
+  }
 }
 
 variable "budget_alert_emails" {

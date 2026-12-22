@@ -25,6 +25,7 @@ locals {
     WATCHER_LONG_LEAD_DAYS      = tostring(var.long_lead_days)
     WATCHER_DIGEST_DAY          = var.digest_day
     WATCHER_ENABLE_APPLE_TOKENS = tostring(var.enable_apple_tokens)
+    WATCHER_DRY_RUN             = tostring(var.dry_run)
   }
 }
 

@@ -43,3 +43,10 @@ resource "azurerm_role_assignment" "watcher_table" {
   principal_id         = azurerm_user_assigned_identity.watcher.principal_id
   principal_type       = "ServicePrincipal"
 }
+
+# Lets whoever runs Terraform look things up in the state table, for example when Teams is down.
+resource "azurerm_role_assignment" "operator_table" {
+  scope                = "${azurerm_storage_account.this.id}/tableServices/default/tables/${azurerm_storage_table.state.name}"
+  role_definition_name = "Storage Table Data Reader"
+  principal_id         = data.azurerm_client_config.current.object_id
+}

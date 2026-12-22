@@ -10,7 +10,16 @@ SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
 SUFFIX="$(printf '%s' "$SUBSCRIPTION_ID" | sha1sum | cut -c1-8)"
 ACCOUNT="sttfstate${SUFFIX}"
 
-echo "Subscription: $SUBSCRIPTION_ID"
+echo "You are about to work in:"
+az account show --query "{tenant: tenantDefaultDomain, tenantId: tenantId, subscription: name, subscriptionId: id, account: user.name}" --output yaml
+read -rp "Is this the right tenant and subscription? [y/N] " REPLY
+case "$REPLY" in
+  y | Y | yes) ;;
+  *)
+    echo "Stopped. Choose another one with: az account set --subscription <id>" >&2
+    exit 1
+    ;;
+esac
 echo "Creating $ACCOUNT in $RESOURCE_GROUP ($LOCATION)"
 
 az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none

@@ -1,8 +1,13 @@
 # Copy to terraform.tfvars (ignored by Git) and fill in.
-subscription_id   = "00000000-0000-0000-0000-000000000000"
-github_repository = "your-github-user/entra-expiry-watcher"
+subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# Only if GitHub Actions should deploy the code. Leave it out to deploy from Cloud Shell. docs/setup.md, step 1.
+# github_repository = "your-github-user@1234567/entra-expiry-watcher@89101112"
 
 # Optional
 # location            = "southeastasia"
-# enable_apple_tokens = true
+# enable_apple_tokens = true                      # needs Intune
+# monthly_budget      = 5                         # in the subscription's billing currency; 0 for none
 # budget_alert_emails = ["it-alerts@example.com"]
+# tags                = { owner = "it-operations" }
+# dry_run             = true                      # rehearsal: posts, saves and pings nothing
