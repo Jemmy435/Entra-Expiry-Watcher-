@@ -12,7 +12,7 @@ BeforeAll {
 
     function Invoke-TestRun {
         param([Parameter(Mandatory)]$Fake, [Parameter(Mandatory)][System.DateTimeOffset]$Now, [switch]$DryRun)
-        Register-WatcherTransport -Invoke $Fake.Invoke
+        Register-WatcherTransport -Invoke $Fake.Invoke -Sleep $Fake.Sleep
         Invoke-ExpiryWatch -Config (New-TestConfig -DryRun:$DryRun) -Now $Now -WarningAction SilentlyContinue
     }
 }
@@ -33,7 +33,11 @@ Describe 'First run' {
         $script:Result.Baseline | Should -BeTrue
         $script:Result.Checked | Should -Be 8
         $script:Result.NewAlerts | Should -Be 0
-        $script:Fake.Table.Count | Should -Be 8
+        @($script:Fake.Table.Values | Where-Object { $_.PartitionKey -ne 'meta' }) | Should -HaveCount 8
+    }
+
+    It 'remembers when the summary went out, which also marks the baseline as complete' {
+        $script:Fake.Table['meta|digest'].LastDigestDate | Should -Be 'd2027-03-01'
     }
 
     It 'posts one card saying the tenant is now being tracked' {
@@ -93,16 +97,17 @@ Describe 'Later runs' {
 }
 
 Describe 'When something fails' {
-    It 'fails closed when a Graph page cannot be read: nothing is written and the heartbeat hears "fail"' {
+    It 'changes nothing for a list it could not read to the end, and the heartbeat hears "fail"' {
         $fake = New-FakeAzure
         $null = Invoke-TestRun -Fake $fake -Now $script:Day0
-        $fake.FailGraphPage2 = $true
+        $fake.Failing['applications2'] = 503
         $fake.Heartbeats.Clear()
-        $writesBefore = @($fake.Requests | Where-Object { $_.Method -in 'Put', 'Delete' }).Count
+        $before = @($fake.Table.Values | Where-Object { $_.SourceType -eq 'Application' } | ConvertTo-Json -Depth 5)
 
-        { Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6) } | Should -Throw -ExpectedMessage 'Graph applications (page 2) failed: HTTP 503*'
+        { Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6) } | Should -Throw -ExpectedMessage '*Graph applications (page 2) failed: HTTP 503*'
 
-        @($fake.Requests | Where-Object { $_.Method -in 'Put', 'Delete' }).Count | Should -Be $writesBefore
+        $after = @($fake.Table.Values | Where-Object { $_.SourceType -eq 'Application' } | ConvertTo-Json -Depth 5)
+        "$after" | Should -Be "$before"
         @($fake.Heartbeats.Signal) | Should -Be @('start', 'fail')
         $fake.Heartbeats[1].Message | Should -Not -Match 'https://'
     }
@@ -110,34 +115,37 @@ Describe 'When something fails' {
     It 'keeps alerts pending when Teams rejects the post, and sends them on the next run' {
         $fake = New-FakeAzure
         $null = Invoke-TestRun -Fake $fake -Now $script:Day0
-        $fake.FailTeams = $true
+        $fake.Failing['teams'] = 500
         { Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6) } | Should -Throw -ExpectedMessage 'Teams webhook failed*'
         $fake.Table['11111111-1111-4111-8111-111111111111|a1000000-0000-4000-8000-000000000001'].LastNotifiedTier | Should -Be 'Days7'
 
-        $fake.FailTeams = $false
+        $fake.Failing.Clear()
         (Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6)).NewAlerts | Should -Be 3
         $fake.Table['11111111-1111-4111-8111-111111111111|a1000000-0000-4000-8000-000000000001'].LastNotifiedTier | Should -Be 'Expired'
     }
 
-    It 'holds alerts until the Teams URL is in Key Vault' {
+    It 'holds alerts while the Teams URL is missing from Key Vault, and says so at once' {
         $fake = New-FakeAzure
         $null = Invoke-TestRun -Fake $fake -Now $script:Day0
         $fake.Secrets['teams-webhook-url'] = $null
-        $quiet = Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6)
-        $quiet.AlertsSent | Should -BeFalse
+        { Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6) } | Should -Throw -ExpectedMessage "*no secret named 'teams-webhook-url'*"
+        $fake.Heartbeats[-1].Signal | Should -Be 'fail'
+        $fake.Sleeps | Should -HaveCount 0
         $fake.Table['77777777-7777-4777-8777-777777777777|e7000000-0000-4000-8000-000000000001'].LastNotifiedTier | Should -Be 'Days14'
 
         $fake.Secrets['teams-webhook-url'] = Get-TestTeamsUrl
-        (Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6)).AlertsSent | Should -BeTrue
+        (Invoke-TestRun -Fake $fake -Now $script:Day0.AddDays(6)).AlertsSent | Should -Be 3
     }
 }
 
 Describe 'Dry run' {
-    It 'reads everything but writes nothing and posts nothing' {
+    It 'reads everything but writes nothing, posts nothing and stays silent' {
         $fake = New-FakeAzure
         $result = Invoke-TestRun -Fake $fake -Now $script:Day0 -DryRun
         $result.Checked | Should -Be 8
         $fake.Table.Count | Should -Be 0
         $fake.TeamsPosts | Should -HaveCount 0
+        # A dry run left on by mistake must not look healthy, so the dead man's switch hears nothing.
+        $fake.Heartbeats | Should -HaveCount 0
     }
 }

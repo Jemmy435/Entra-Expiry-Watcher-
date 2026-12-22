@@ -34,13 +34,16 @@ function Get-ExpiryTier {
 function Add-ExpiryAssessment {
     <#
     .SYNOPSIS
-    Adds Tier, DaysLeft, HasReplacement, Notify and Note to each finding.
+    Adds Tier, DaysLeft, HasReplacement, Notify, Urgent, LongExpired and Note to each finding.
 
     .DESCRIPTION
     HasReplacement: another credential of the same kind on the same app lasts longer and is already valid,
     so the owner has probably started rotating. The alert still goes out, because a new secret existing
     doesn't prove the app uses it; only the advice changes.
     Notify is false for SAML certificates that aren't the active signing certificate.
+    Urgent: seven days or less to go, or expired in the last seven days. Drives the second alert route.
+    LongExpired: expired more than 30 days ago. If that broke something, someone has noticed; it's clean-up now, so
+    these are counted in the summary and the digest instead of pushing newer problems off the card.
     #>
     [CmdletBinding()]
     param(
@@ -78,6 +81,8 @@ function Add-ExpiryAssessment {
         $notify = -not ($item.Kind -eq 'SamlSigningCertificate' -and -not $item.IsActive)
         $item | Add-Member -NotePropertyName HasReplacement -NotePropertyValue $hasReplacement -Force
         $item | Add-Member -NotePropertyName Notify -NotePropertyValue $notify -Force
+        $item | Add-Member -NotePropertyName Urgent -NotePropertyValue ($notify -and $item.EndDateTime -le $Now.AddDays(7) -and $item.EndDateTime -gt $Now.AddDays(-7)) -Force
+        $item | Add-Member -NotePropertyName LongExpired -NotePropertyValue ($item.EndDateTime -lt $Now.AddDays(-30)) -Force
         $item | Add-Member -NotePropertyName Note -NotePropertyValue (Get-NextStep -Finding $item -HasReplacement $hasReplacement) -Force
     }
 

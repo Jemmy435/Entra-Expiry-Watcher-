@@ -23,6 +23,7 @@ function Get-WatcherConfig {
         KeyVaultName        = Get-EnvOrDefault -Name 'WATCHER_KEY_VAULT_NAME'
         TeamsSecretName     = Get-EnvOrDefault -Name 'WATCHER_TEAMS_SECRET_NAME' -Default 'teams-webhook-url'
         HeartbeatSecretName = Get-EnvOrDefault -Name 'WATCHER_HEARTBEAT_SECRET_NAME' -Default 'heartbeat-url'
+        UrgentSecretName    = Get-EnvOrDefault -Name 'WATCHER_URGENT_SECRET_NAME' -Default 'urgent-url'
         LongLeadDays        = $longLead
         EnableAppleTokens   = (Get-EnvOrDefault -Name 'WATCHER_ENABLE_APPLE_TOKENS' -Default 'false') -eq 'true'
         DigestDay           = $digestDay

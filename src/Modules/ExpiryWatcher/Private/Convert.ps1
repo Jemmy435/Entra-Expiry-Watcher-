@@ -6,7 +6,7 @@ function ConvertTo-CredentialFinding {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('Application', 'ServicePrincipal', 'Intune')]
+        [ValidateSet('Application', 'ServicePrincipal', 'ApplePush', 'AppleAde', 'AppleVpp')]
         [string]$SourceType,
 
         [Parameter(Mandatory)]
@@ -35,6 +35,10 @@ function ConvertTo-CredentialFinding {
         [string]$Thumbprint,
 
         [AllowNull()]
+        [AllowEmptyString()]
+        [string]$AppleId,
+
+        [AllowNull()]
         [object]$Start,
 
         [Parameter(Mandatory)]
@@ -52,6 +56,7 @@ function ConvertTo-CredentialFinding {
         KeyId          = $KeyId
         CredentialName = $KeyDisplayName
         Thumbprint     = $Thumbprint
+        AppleId        = $AppleId
         StartDateTime  = ConvertTo-UtcDate -Value $Start
         EndDateTime    = ConvertTo-UtcDate -Value $End
         IsActive       = $IsActive
@@ -119,6 +124,28 @@ function Get-TierLabel {
         'Days30' { 'Expires within 30 days' }
         'Early' { 'Early warning' }
         default { 'OK' }
+    }
+}
+
+function Get-SourceLabel {
+    <#
+    .SYNOPSIS
+    How a source is called in messages, for example when it couldn't be read.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Source
+    )
+
+    switch ($Source) {
+        'Application' { 'app registrations' }
+        'ServicePrincipal' { 'enterprise apps' }
+        'ApplePush' { 'the Apple push certificate' }
+        'AppleAde' { 'Apple ADE tokens' }
+        'AppleVpp' { 'Apple VPP tokens' }
+        default { $Source }
     }
 }
 

@@ -1,6 +1,6 @@
 @{
     RootModule        = 'ExpiryWatcher.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.1.0'
     GUID              = 'b6f1c0de-5a7e-4c2b-9e1f-3d8a6c4e2f17'
     Author            = 'Jemmy'
     Copyright         = '(c) 2026 Jemmy. MIT licence.'
@@ -16,6 +16,7 @@
         'ConvertFrom-GraphApplication'
         'ConvertFrom-GraphServicePrincipal'
         'Get-AppleTokenFinding'
+        'Get-TenantFinding'
         'ConvertTo-UtcDate'
         'ConvertTo-Thumbprint'
         'Get-ExpiryTier'
@@ -24,6 +25,7 @@
         'Compare-WatcherState'
         'Save-WatcherState'
         'Test-DigestDue'
+        'Split-Alert'
         'ConvertTo-CardText'
         'ConvertTo-TeamsMessage'
         'ConvertTo-DigestMessage'

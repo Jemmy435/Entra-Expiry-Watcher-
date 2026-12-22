@@ -57,7 +57,65 @@ function Get-DaysText {
     "in $days days"
 }
 
+function Get-DateText {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [System.DateTimeOffset]$Date
+    )
+
+    $Date.UtcDateTime.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-CredentialText {
+    <#
+    .SYNOPSIS
+    The kind of credential and its name, for example: Client secret "prod".
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Finding
+    )
+
+    $text = Get-KindLabel -Kind $Finding.Kind
+    if ($Finding.CredentialName) {
+        $text += ' "' + (ConvertTo-CardText -Text $Finding.CredentialName -MaxLength 60) + '"'
+    }
+    $text
+}
+
+function Get-LineText {
+    <#
+    .SYNOPSIS
+    One credential on one line, for the summary and the digest.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Finding
+    )
+
+    $credential = Get-CredentialText -Finding $Finding
+    if ($credential -notmatch '^(Apple|SAML)') {
+        $credential = $credential.Substring(0, 1).ToLowerInvariant() + $credential.Substring(1)
+    }
+    $app = ConvertTo-CardText -Text $Finding.DisplayName
+    $text = '**{0}** ({1}): {2}, {3}' -f (Get-DaysText -Finding $Finding), (Get-DateText -Date $Finding.EndDateTime), $app, $credential
+    if ($Finding.HasReplacement) {
+        $text += '. A newer one exists.'
+    }
+    $text
+}
+
 function ConvertTo-FindingContainer {
+    <#
+    .SYNOPSIS
+    One credential on an alert card, with everything needed to act on it.
+    #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
@@ -65,10 +123,6 @@ function ConvertTo-FindingContainer {
         [object]$Finding
     )
 
-    $credential = Get-KindLabel -Kind $Finding.Kind
-    if ($Finding.CredentialName) {
-        $credential += ' "' + (ConvertTo-CardText -Text $Finding.CredentialName -MaxLength 60) + '"'
-    }
     $color = switch ($Finding.Tier) {
         'Expired' { 'Attention' }
         'Days7' { 'Attention' }
@@ -76,21 +130,20 @@ function ConvertTo-FindingContainer {
         'Days30' { 'Warning' }
         default { 'Default' }
     }
+    $facts = @(
+        @{ title = 'App'; value = (ConvertTo-CardText -Text $Finding.DisplayName) }
+        @{ title = 'Credential'; value = (Get-CredentialText -Finding $Finding) }
+        @{ title = 'Expires'; value = ('{0} ({1})' -f (Get-DateText -Date $Finding.EndDateTime), (Get-DaysText -Finding $Finding)) }
+        if ($Finding.AppleId) { @{ title = 'Apple ID'; value = (ConvertTo-CardText -Text $Finding.AppleId) } }
+        @{ title = 'Next step'; value = [string]$Finding.Note }
+    )
     @{
         type      = 'Container'
         separator = $true
         spacing   = 'Medium'
         items     = @(
             @{ type = 'TextBlock'; text = (Get-TierLabel -Tier $Finding.Tier); weight = 'Bolder'; color = $color; wrap = $true }
-            @{
-                type  = 'FactSet'
-                facts = @(
-                    @{ title = 'App'; value = (ConvertTo-CardText -Text $Finding.DisplayName) }
-                    @{ title = 'Credential'; value = $credential }
-                    @{ title = 'Expires'; value = ('{0} ({1})' -f $Finding.EndDateTime.UtcDateTime.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture), (Get-DaysText -Finding $Finding)) }
-                    @{ title = 'Next step'; value = [string]$Finding.Note }
-                )
-            }
+            @{ type = 'FactSet'; facts = $facts }
         )
     }
 }
@@ -121,34 +174,56 @@ function ConvertTo-AdaptiveMessage {
     }
 }
 
+function Split-Alert {
+    <#
+    .SYNOPSIS
+    Sorts alerts, most urgent first, and splits them over as many cards as it takes to name every one.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Alert,
+
+        [ValidateRange(1, 15)]
+        [int]$PerCard = 10
+    )
+
+    $sorted = @($Alert | Sort-Object -Property @{ Expression = { Get-TierRank -Tier $_.Finding.Tier }; Descending = $true }, @{ Expression = { $_.Finding.EndDateTime }; Descending = $false })
+    $parts = [int][math]::Ceiling($sorted.Count / $PerCard)
+    for ($part = 1; $part -le $parts; $part++) {
+        [pscustomobject]@{
+            Alerts = @($sorted | Select-Object -Skip (($part - 1) * $PerCard) -First $PerCard)
+            Part   = $part
+            Parts  = $parts
+            Total  = $sorted.Count
+        }
+    }
+}
+
 function ConvertTo-TeamsMessage {
     <#
     .SYNOPSIS
-    Builds the Teams card for credentials whose tier just got worse, most urgent first.
+    Builds one Teams card from one batch of Split-Alert.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)]
-        [object[]]$Alert,
-
-        [ValidateRange(1, 50)]
-        [int]$MaxItems = 15
+        [object]$Batch
     )
 
-    $findings = @($Alert | ForEach-Object { if ($_.PSObject.Properties['Finding']) { $_.Finding } else { $_ } } |
-            Sort-Object -Property @{ Expression = { Get-TierRank -Tier $_.Tier }; Descending = $true }, @{ Expression = { $_.EndDateTime }; Descending = $false })
-    $count = $findings.Count
-    $title = if ($count -eq 1) { '1 credential needs attention' } else { "$count credentials need attention" }
+    $title = if ($Batch.Total -eq 1) { '1 credential needs attention' } else { "$($Batch.Total) credentials need attention" }
+    if ($Batch.Parts -gt 1) {
+        $title += " ($($Batch.Part) of $($Batch.Parts))"
+    }
 
     $body = [System.Collections.Generic.List[object]]::new()
     $body.Add(@{ type = 'TextBlock'; text = $title; weight = 'Bolder'; size = 'Medium'; wrap = $true })
-    $body.Add(@{ type = 'TextBlock'; text = 'Each one moved into a more urgent tier since the last check.'; isSubtle = $true; wrap = $true; spacing = 'None' })
-    foreach ($finding in ($findings | Select-Object -First $MaxItems)) {
-        $body.Add((ConvertTo-FindingContainer -Finding $finding))
-    }
-    if ($count -gt $MaxItems) {
-        $body.Add(@{ type = 'TextBlock'; text = "...and $($count - $MaxItems) more. The Monday digest lists them all."; isSubtle = $true; wrap = $true })
+    $subject = $Batch.Total -eq 1 ? 'It' : 'Each one'
+    $body.Add(@{ type = 'TextBlock'; text = "$subject moved into a more urgent tier since the last check."; isSubtle = $true; wrap = $true; spacing = 'None' })
+    foreach ($alert in $Batch.Alerts) {
+        $body.Add((ConvertTo-FindingContainer -Finding $alert.Finding))
     }
     ConvertTo-AdaptiveMessage -Body $body.ToArray()
 }
@@ -156,8 +231,12 @@ function ConvertTo-TeamsMessage {
 function ConvertTo-DigestMessage {
     <#
     .SYNOPSIS
-    Builds the weekly digest: counts per tier, then the soonest to expire. Sent even when nothing is due,
-    so a quiet channel always means "checked and fine", never "the watcher stopped".
+    Builds the first summary (-Baseline) or the weekly digest: one line for everything that needs attention.
+
+    .DESCRIPTION
+    Returns as many cards as it takes to name them all. Credentials that expired more than 30 days ago are only
+    counted, so they can't push newer problems off the card. A digest goes out even when nothing is due, so a quiet
+    channel always means "checked and fine", never "the watcher stopped".
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -169,44 +248,61 @@ function ConvertTo-DigestMessage {
         [Parameter(Mandatory)]
         [System.DateTimeOffset]$Now,
 
-        [ValidateRange(1, 50)]
-        [int]$MaxItems = 15,
+        [ValidateRange(1, 30)]
+        [int]$PerCard = 30,
+
+        [AllowEmptyCollection()]
+        [string[]]$FailedSource = @(),
 
         [switch]$Baseline
     )
 
-    $due = @($Finding | Where-Object { $_.Tier -ne 'Ok' -and $_.Notify } |
-            Sort-Object -Property @{ Expression = { $_.EndDateTime }; Descending = $false })
+    $listed = @($Finding | Where-Object { $_.Notify -and $_.Tier -ne 'Ok' -and -not $_.LongExpired })
+    $old = @($Finding | Where-Object { $_.Notify -and $_.LongExpired }).Count
     $apps = @($Finding | Select-Object -ExpandProperty SourceId -Unique).Count
-    $date = $Now.UtcDateTime.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
 
-    $title = if ($Baseline) { 'Expiry watcher is now tracking this tenant' } else { "Weekly credential digest, $date" }
-    $summary = '{0} credentials checked across {1} apps. {2} need attention.' -f $Finding.Count, $apps, $due.Count
+    # What just expired may be breaking something right now, so it comes first, then whatever expires soonest.
+    $lines = @(
+        $listed | Where-Object { $_.Tier -eq 'Expired' } | Sort-Object -Property EndDateTime -Descending | ForEach-Object { @{ Heading = 'Expired in the last 30 days'; Finding = $_ } }
+        $listed | Where-Object { $_.Tier -ne 'Expired' } | Sort-Object -Property EndDateTime | ForEach-Object { @{ Heading = 'Coming up'; Finding = $_ } }
+    )
+
+    $title = if ($Baseline) { 'Expiry watcher is now tracking this tenant' } else { "Weekly credential digest, $(Get-DateText -Date $Now)" }
+    $summary = '{0} credentials checked across {1} apps. {2} {3} attention.' -f $Finding.Count, $apps, $listed.Count, ($listed.Count -eq 1 ? 'needs' : 'need')
     if ($Baseline) {
-        $summary += ' From now on you get a card only when one of them moves into a more urgent tier.'
+        $summary += ' From now on you get a card when one of them moves into a more urgent tier.'
     }
 
-    $tiers = foreach ($tier in @('Expired', 'Days7', 'Days14', 'Days30', 'Early')) {
-        $n = @($due | Where-Object { $_.Tier -eq $tier }).Count
-        if ($n) { @{ title = (Get-TierLabel -Tier $tier); value = [string]$n } }
-    }
+    $parts = [int][math]::Max(1, [math]::Ceiling($lines.Count / $PerCard))
+    for ($part = 1; $part -le $parts; $part++) {
+        $body = [System.Collections.Generic.List[object]]::new()
+        $partTitle = $parts -gt 1 ? "$title ($part of $parts)" : $title
+        $body.Add(@{ type = 'TextBlock'; text = $partTitle; weight = 'Bolder'; size = 'Medium'; wrap = $true })
 
-    $body = [System.Collections.Generic.List[object]]::new()
-    $body.Add(@{ type = 'TextBlock'; text = $title; weight = 'Bolder'; size = 'Medium'; wrap = $true })
-    $body.Add(@{ type = 'TextBlock'; text = $summary; wrap = $true; spacing = 'None' })
-    if ($tiers) {
-        $body.Add(@{ type = 'FactSet'; facts = @($tiers) })
+        if ($part -eq 1) {
+            $body.Add(@{ type = 'TextBlock'; text = $summary; wrap = $true; spacing = 'None' })
+            if ($FailedSource.Count) {
+                $names = @($FailedSource | ForEach-Object { Get-SourceLabel -Source $_ }) -join ', '
+                $body.Add(@{ type = 'TextBlock'; text = "Not checked this time: $names. The watcher couldn't read them."; color = 'Attention'; wrap = $true })
+            }
+            if (-not $lines.Count) {
+                $body.Add(@{ type = 'TextBlock'; text = 'Nothing is close to expiry.'; isSubtle = $true; wrap = $true })
+            }
+        }
+
+        $slice = @($lines | Select-Object -Skip (($part - 1) * $PerCard) -First $PerCard)
+        foreach ($heading in @($slice | ForEach-Object { $_.Heading } | Select-Object -Unique)) {
+            $body.Add(@{ type = 'TextBlock'; text = $heading; weight = 'Bolder'; wrap = $true; separator = $true })
+            foreach ($line in @($slice | Where-Object { $_.Heading -eq $heading })) {
+                $body.Add(@{ type = 'TextBlock'; text = (Get-LineText -Finding $line.Finding); wrap = $true; spacing = 'Small' })
+            }
+        }
+
+        if ($part -eq $parts -and $old) {
+            $body.Add(@{ type = 'TextBlock'; text = "Clean-up: $old expired more than 30 days ago. Delete them if nothing uses them."; isSubtle = $true; wrap = $true; separator = $true })
+        }
+        ConvertTo-AdaptiveMessage -Body $body.ToArray()
     }
-    else {
-        $body.Add(@{ type = 'TextBlock'; text = 'Nothing expires in the next 30 days.'; isSubtle = $true; wrap = $true })
-    }
-    foreach ($finding in ($due | Select-Object -First $MaxItems)) {
-        $body.Add((ConvertTo-FindingContainer -Finding $finding))
-    }
-    if ($due.Count -gt $MaxItems) {
-        $body.Add(@{ type = 'TextBlock'; text = "...and $($due.Count - $MaxItems) more in the state table."; isSubtle = $true; wrap = $true })
-    }
-    ConvertTo-AdaptiveMessage -Body $body.ToArray()
 }
 
 function Send-TeamsMessage {

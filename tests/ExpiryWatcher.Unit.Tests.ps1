@@ -45,6 +45,10 @@ Describe 'Dates and thumbprints' {
         ConvertTo-Thumbprint -CustomKeyIdentifier ([System.Convert]::ToBase64String([byte[]](0xAB, 0xCD, 0x01))) | Should -Be 'ABCD01'
         ConvertTo-Thumbprint -CustomKeyIdentifier '' | Should -BeNullOrEmpty
     }
+
+    It 'recognises a thumbprint that was stored as text' {
+        ConvertTo-Thumbprint -CustomKeyIdentifier ('5a' * 20) | Should -Be ('5A' * 20)
+    }
 }
 
 Describe 'ConvertFrom-GraphApplication' {
@@ -149,10 +153,24 @@ Describe 'Compare-WatcherState' {
     }
 
     It 'takes a silent baseline on the first run' {
-        $plan = Compare-WatcherState -Finding @(New-TestFinding -KeyId 'k1' -Tier 'Expired') -State @{} -Now $script:Now
-        $plan.IsBaseline | Should -BeTrue
+        $plan = Compare-WatcherState -Finding @(New-TestFinding -KeyId 'k1' -Tier 'Expired') -State @{} -Now $script:Now -Baseline
         $plan.Alerts | Should -HaveCount 0
         $plan.Writes[0].Entity.LastNotifiedTier | Should -Be 'Expired'
+    }
+
+    It 'starts the warnings over when the expiry date moves later' {
+        $row = New-TestRow -KeyId 'k1' -Tier 'Days7' -Notified 'Days7'
+        $row.EndDateTime = '2026-03-05T00:00:00.0000000+00:00'
+        $plan = Compare-WatcherState -Finding @(New-TestFinding -KeyId 'k1' -Tier 'Days7') -State @{ '11111111-1111-4111-8111-111111111111|k1' = $row } -Now $script:Now
+        $plan.Alerts | Should -HaveCount 1
+        $plan.Alerts[0].From | Should -Be 'Ok'
+    }
+
+    It 'does not start over for a date that only shifts by hours' {
+        $row = New-TestRow -KeyId 'k1' -Tier 'Days7' -Notified 'Days7'
+        $row.EndDateTime = '2027-03-04T20:00:00.0000000+00:00'
+        $plan = Compare-WatcherState -Finding @(New-TestFinding -KeyId 'k1' -Tier 'Days7') -State @{ '11111111-1111-4111-8111-111111111111|k1' = $row } -Now $script:Now
+        $plan.Alerts | Should -HaveCount 0
     }
 
     It 'alerts once when the tier gets worse' {
@@ -185,6 +203,14 @@ Describe 'Compare-WatcherState' {
         @($plan.Removed.RowKey) | Should -Be @('gone')
     }
 
+    It 'keeps rows whose source could not be read' {
+        $row = New-TestRow -KeyId 'gone' -Tier 'Days7' -Notified 'Days7'
+        $row | Add-Member -NotePropertyName SourceType -NotePropertyValue 'AppleAde'
+        $state = @{ '11111111-1111-4111-8111-111111111111|gone' = $row }
+        (Compare-WatcherState -Finding @() -State $state -Now $script:Now -FailedSource @('AppleAde')).Removed | Should -HaveCount 0
+        (Compare-WatcherState -Finding @() -State $state -Now $script:Now -FailedSource @('AppleVpp')).Removed | Should -HaveCount 1
+    }
+
     It 'does not alert for findings marked Notify = false' {
         $state = @{ '11111111-1111-4111-8111-111111111111|k1' = (New-TestRow -KeyId 'k1' -Tier 'Ok' -Notified 'Ok') }
         $plan = Compare-WatcherState -Finding @(New-TestFinding -KeyId 'k1' -Tier 'Days7' -Notify $false) -State $state -Now $script:Now
@@ -210,20 +236,27 @@ Describe 'Teams cards' {
         (ConvertTo-CardText -Text ('x' * 300) -MaxLength 50).Length | Should -Be 50
     }
 
-    It 'builds a Teams Workflows message with one block per credential, capped' {
+    It 'builds a Teams Workflows message with one block per credential' {
         $alerts = 1..20 | ForEach-Object {
-            [pscustomobject]@{ Finding = [pscustomobject]@{
-                    DisplayName = "App $_"; Kind = 'ClientSecret'; CredentialName = 's'; Tier = 'Days7'; DaysLeft = 3
+            [pscustomobject]@{ Key = "k$_"; From = 'Days14'; Finding = [pscustomobject]@{
+                    DisplayName = "App $_"; Kind = 'ClientSecret'; CredentialName = 's'; AppleId = ''; Tier = $(if ($_ -eq 20) { 'Expired' } else { 'Days7' }); DaysLeft = 3
                     EndDateTime = [System.DateTimeOffset]::Parse('2027-03-04T00:00:00Z'); Note = 'Rotate it.'
-                }; From = 'Days14'
+                }
             }
         }
-        $message = ConvertTo-TeamsMessage -Alert $alerts -MaxItems 5
+        $batches = @(Split-Alert -Alert $alerts -PerCard 8)
+        @($batches | ForEach-Object { $_.Alerts.Count }) | Should -Be @(8, 8, 4)
+        $batches[0].Alerts[0].Key | Should -Be 'k20'
+
+        $message = ConvertTo-TeamsMessage -Batch $batches[2]
         $message.attachments[0].contentType | Should -Be 'application/vnd.microsoft.card.adaptive'
         $body = $message.attachments[0].content.body
-        @($body | Where-Object { $_.type -eq 'Container' }) | Should -HaveCount 5
-        $body[0].text | Should -Be '20 credentials need attention'
-        $body[-1].text | Should -Match '15 more'
+        @($body | Where-Object { $_.type -eq 'Container' }) | Should -HaveCount 4
+        $body[0].text | Should -Be '20 credentials need attention (3 of 3)'
+    }
+
+    It 'makes no card out of no alerts' {
+        @(Split-Alert -Alert @()) | Should -HaveCount 0
     }
 }
 
@@ -271,10 +304,62 @@ Describe 'Invoke-WatcherRequest' {
 }
 
 Describe 'Test-DigestDue' {
-    It 'is due once on the digest day' {
-        $monday = [System.DateTimeOffset]::Parse('2027-03-08T01:00:00Z')
-        Test-DigestDue -Now $monday -Day Monday -LastDigestDate '2027-03-01' | Should -BeTrue
-        Test-DigestDue -Now $monday -Day Monday -LastDigestDate '2027-03-08' | Should -BeFalse
-        Test-DigestDue -Now $monday.AddDays(1) -Day Monday -LastDigestDate '2027-03-01' | Should -BeFalse
+    It '<Case>' -TestCases @(
+        @{ Case = 'is due on the digest day'; Now = '2027-03-08'; Last = '2027-03-01'; Expected = $true }
+        @{ Case = 'is not due twice on that day'; Now = '2027-03-08'; Last = '2027-03-08'; Expected = $false }
+        @{ Case = 'stays due until it has gone out'; Now = '2027-03-10'; Last = '2027-03-01'; Expected = $true }
+        @{ Case = 'is done for the week once it went out late'; Now = '2027-03-11'; Last = '2027-03-10'; Expected = $false }
+        @{ Case = 'is due when none was ever sent'; Now = '2027-03-10'; Last = ''; Expected = $true }
+    ) {
+        param($Case, $Now, $Last, $Expected)
+        $null = $Case
+        Test-DigestDue -Now ([System.DateTimeOffset]::Parse("${Now}T01:00:00Z")) -Day Monday -LastDigestDate $Last | Should -Be $Expected
+    }
+}
+
+Describe 'Get-WatcherConfig' {
+    BeforeAll {
+        $script:SavedEnvironment = @{}
+        foreach ($name in 'WATCHER_TENANT_ID', 'WATCHER_STATE_TABLE_URI', 'WATCHER_LONG_LEAD_DAYS', 'WATCHER_DRY_RUN', 'WATCHER_ENABLE_APPLE_TOKENS') {
+            $script:SavedEnvironment[$name] = [System.Environment]::GetEnvironmentVariable($name)
+        }
+    }
+
+    BeforeEach {
+        $env:WATCHER_TENANT_ID = Get-TestTenantId
+        $env:WATCHER_STATE_TABLE_URI = 'https://stfake.table.core.windows.net/credstate/'
+        $env:WATCHER_LONG_LEAD_DAYS = ''
+        $env:WATCHER_DRY_RUN = ''
+        $env:WATCHER_ENABLE_APPLE_TOKENS = ''
+    }
+
+    AfterAll {
+        foreach ($name in $script:SavedEnvironment.Keys) {
+            [System.Environment]::SetEnvironmentVariable($name, $script:SavedEnvironment[$name])
+        }
+    }
+
+    It 'fills in the defaults' {
+        $config = Get-WatcherConfig
+        $config.StateTableUri | Should -Be 'https://stfake.table.core.windows.net/credstate'
+        $config.LongLeadDays | Should -Be 60
+        $config.UrgentSecretName | Should -Be 'urgent-url'
+        $config.DryRun | Should -BeFalse
+        $config.EnableAppleTokens | Should -BeFalse
+    }
+
+    It 'understands the way Terraform writes true' {
+        $env:WATCHER_DRY_RUN = 'true'
+        $env:WATCHER_ENABLE_APPLE_TOKENS = 'true'
+        $config = Get-WatcherConfig
+        $config.DryRun | Should -BeTrue
+        $config.EnableAppleTokens | Should -BeTrue
+    }
+
+    It 'names a setting that is missing or wrong' {
+        $env:WATCHER_TENANT_ID = ''
+        { Get-WatcherConfig } | Should -Throw -ExpectedMessage '*WATCHER_TENANT_ID*'
+        $env:WATCHER_LONG_LEAD_DAYS = '7'
+        { Get-WatcherConfig } | Should -Throw -ExpectedMessage '*WATCHER_LONG_LEAD_DAYS*'
     }
 }

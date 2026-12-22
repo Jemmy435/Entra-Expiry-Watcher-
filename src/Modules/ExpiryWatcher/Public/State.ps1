@@ -126,11 +126,12 @@ function Compare-WatcherState {
     Works out what to write and what to alert on. Pure: no I/O, so it is fully unit-tested.
 
     .DESCRIPTION
-    - First run (empty table): record everything as the baseline and alert on nothing, so a tenant with
-      years of old secrets doesn't flood the channel.
-    - Later runs: alert when a credential's tier is worse than the tier it last alerted on.
-      Tiers only get worse over time, so each credential alerts at most once per tier.
-    - Credentials no longer in the tenant are removed from the table.
+    - First run (-Baseline): record everything and alert on nothing one by one. The summary card covers it.
+    - Later runs: alert when a credential's tier is worse than the tier it last alerted on, so each credential
+      alerts at most once per tier.
+    - A later expiry date means it was renewed in place, which is how Apple tokens work: same ID, new date. Its
+      warnings then start over. Without this, a token renewed at the last minute would stay silent next time.
+    - Credentials that are gone from the tenant are removed, unless their source couldn't be read this time.
     #>
     [CmdletBinding()]
     param(
@@ -143,10 +144,14 @@ function Compare-WatcherState {
         [hashtable]$State,
 
         [Parameter(Mandatory)]
-        [System.DateTimeOffset]$Now
+        [System.DateTimeOffset]$Now,
+
+        [switch]$Baseline,
+
+        [AllowEmptyCollection()]
+        [string[]]$FailedSource = @()
     )
 
-    $isBaseline = $State.Count -eq 0
     $nowText = $Now.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture)
     $compared = @('Kind', 'DisplayName', 'CredentialName', 'Thumbprint', 'EndDateTime', 'Tier', 'LastNotifiedTier', 'HasReplacement', 'IsActive')
     $writes = [System.Collections.Generic.List[object]]::new()
@@ -158,11 +163,13 @@ function Compare-WatcherState {
         $seen[$key] = $true
         $previous = $State[$key]
 
-        $previousNotified = if ($previous) { [string]$previous.LastNotifiedTier } else { 'Ok' }
-        if (-not $previousNotified) { $previousNotified = 'Ok' }
+        $previousNotified = if ($previous -and $previous.LastNotifiedTier) { [string]$previous.LastNotifiedTier } else { 'Ok' }
+        if ($previous -and $previous.EndDateTime -and $item.EndDateTime -gt (ConvertTo-UtcDate -Value $previous.EndDateTime).AddDays(1)) {
+            $previousNotified = 'Ok'
+        }
 
-        $alert = (-not $isBaseline) -and $item.Notify -and ((Get-TierRank -Tier $item.Tier) -gt (Get-TierRank -Tier $previousNotified))
-        $notified = if ($isBaseline -or $alert) { [string]$item.Tier } else { $previousNotified }
+        $alert = (-not $Baseline) -and $item.Notify -and ((Get-TierRank -Tier $item.Tier) -gt (Get-TierRank -Tier $previousNotified))
+        $notified = if ($alert -or ($Baseline -and $item.Notify)) { [string]$item.Tier } else { $previousNotified }
         $firstSeen = if ($previous -and $previous.FirstSeen) { [string]$previous.FirstSeen } else { $nowText }
 
         $entity = ConvertTo-StateEntity -Finding $item -LastNotifiedTier $notified -FirstSeen $firstSeen
@@ -177,21 +184,20 @@ function Compare-WatcherState {
             }
         }
 
-        $writes.Add([pscustomobject]@{ Entity = $entity; PreviousNotifiedTier = $previousNotified; Alert = $alert; Changed = $changed })
+        $writes.Add([pscustomobject]@{ Key = $key; Entity = $entity; PreviousNotifiedTier = $previousNotified; Alert = $alert; Changed = $changed })
         if ($alert) {
-            $alerts.Add([pscustomobject]@{ Finding = $item; From = $previousNotified })
+            $alerts.Add([pscustomobject]@{ Key = $key; Finding = $item; From = $previousNotified })
         }
     }
 
     $removed = foreach ($key in $State.Keys) {
-        if (-not $seen.ContainsKey($key)) { $State[$key] }
+        if (-not $seen.ContainsKey($key) -and $FailedSource -notcontains $State[$key].SourceType) { $State[$key] }
     }
 
     [pscustomobject]@{
-        IsBaseline = $isBaseline
-        Writes     = $writes.ToArray()
-        Alerts     = $alerts.ToArray()
-        Removed    = @($removed)
+        Writes  = $writes.ToArray()
+        Alerts  = $alerts.ToArray()
+        Removed = @($removed)
     }
 }
 
@@ -200,9 +206,9 @@ function Save-WatcherState {
     .SYNOPSIS
     Writes the plan from Compare-WatcherState to the table.
 
-    .PARAMETER AlertsDelivered
-    Leave this off when the Teams post did not happen (no webhook yet, or a dry run). The alerted tier is
-    then not recorded, so the alert goes out on the next run instead of being lost.
+    .PARAMETER DeliveredKey
+    The alerts that Teams accepted. Any other alert keeps its old tier in the table, so it goes out on the next run
+    instead of being lost.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -216,13 +222,14 @@ function Save-WatcherState {
         [Parameter(Mandatory)]
         [string]$Token,
 
-        [switch]$AlertsDelivered
+        [AllowEmptyCollection()]
+        [string[]]$DeliveredKey = @()
     )
 
     $written = 0
     foreach ($write in $Plan.Writes) {
         $entity = $write.Entity
-        if ($write.Alert -and -not $AlertsDelivered) {
+        if ($write.Alert -and $DeliveredKey -notcontains $write.Key) {
             $entity = $entity.PSObject.Copy()
             $entity.LastNotifiedTier = $write.PreviousNotifiedTier
         }
@@ -245,10 +252,38 @@ function Save-WatcherState {
     $written
 }
 
+function Save-DigestDate {
+    <#
+    .SYNOPSIS
+    Records that the whole list went out today, as the first summary or as a weekly digest.
+
+    .DESCRIPTION
+    Written last. Until it exists the watcher is still on its first run, so a first run that was cut off halfway
+    starts over instead of alerting on everything it hadn't recorded yet.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$TableUri,
+
+        [Parameter(Mandatory)]
+        [string]$Token,
+
+        [Parameter(Mandatory)]
+        [System.DateTimeOffset]$Now
+    )
+
+    # The "d" in front keeps JSON parsing from turning the text into a date.
+    $date = 'd' + $Now.UtcDateTime.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+    $body = @{ PartitionKey = 'meta'; RowKey = 'digest'; LastDigestDate = $date } | ConvertTo-Json -Compress
+    $uri = Get-EntityUri -TableUri $TableUri -PartitionKey 'meta' -RowKey 'digest'
+    $null = Invoke-WatcherRequest -Method Put -Uri $uri -Headers (Get-TableHeader -Token $Token) -Body $body -Label 'State table write'
+}
+
 function Test-DigestDue {
     <#
     .SYNOPSIS
-    True on the digest day, once per day.
+    True from the digest day until that week's digest has gone out, so a failed Monday is made up on Tuesday.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -264,5 +299,11 @@ function Test-DigestDue {
         [string]$LastDigestDate
     )
 
-    $Now.UtcDateTime.DayOfWeek -eq $Day -and $LastDigestDate -ne $Now.UtcDateTime.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+    if ([string]::IsNullOrWhiteSpace($LastDigestDate)) {
+        return $true
+    }
+    $today = $Now.UtcDateTime.Date
+    $daysSince = ([int]$today.DayOfWeek - [int]$Day + 7) % 7
+    $last = [datetime]::ParseExact($LastDigestDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+    $last -lt $today.AddDays(-$daysSince)
 }
