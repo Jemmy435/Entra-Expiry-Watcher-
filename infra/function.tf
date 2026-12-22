@@ -20,7 +20,7 @@ locals {
     WATCH_SCHEDULE              = var.schedule
     WATCHER_IDENTITY_CLIENT_ID  = azurerm_user_assigned_identity.watcher.client_id
     WATCHER_TENANT_ID           = data.azurerm_client_config.current.tenant_id
-    WATCHER_STATE_TABLE_URI     = "${azurerm_storage_account.this.primary_table_endpoint}${azurerm_storage_table.state.name}"
+    WATCHER_STATE_TABLE_URI     = "${azurerm_storage_account.this.primary_table_endpoint}${azapi_resource.state_table.name}"
     WATCHER_KEY_VAULT_NAME      = azurerm_key_vault.this.name
     WATCHER_LONG_LEAD_DAYS      = tostring(var.long_lead_days)
     WATCHER_DIGEST_DAY          = var.digest_day

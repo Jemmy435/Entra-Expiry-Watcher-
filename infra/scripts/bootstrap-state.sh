@@ -5,10 +5,10 @@
 set -euo pipefail
 
 LOCATION="${1:-southeastasia}"
-RESOURCE_GROUP="rg-tfstate"
+RESOURCE_GROUP="rg-expwatch-tfstate" # its own group, so removing it can't touch anyone else's Terraform state
 SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
 SUFFIX="$(printf '%s' "$SUBSCRIPTION_ID" | sha1sum | cut -c1-8)"
-ACCOUNT="sttfstate${SUFFIX}"
+ACCOUNT="stexpwatchtf${SUFFIX}"
 
 echo "You are about to work in:"
 az account show --query "{tenant: tenantDefaultDomain, tenantId: tenantId, subscription: name, subscriptionId: id, account: user.name}" --output yaml
@@ -57,11 +57,17 @@ fi
 
 echo "Waiting for the new role to take effect (can take a minute)..."
 for attempt in $(seq 1 18); do
-  if az storage container create --name tfstate --account-name "$ACCOUNT" --auth-mode login --output none 2>/dev/null; then
+  if ERROR="$(az storage container create --name tfstate --account-name "$ACCOUNT" --auth-mode login --output none 2>&1)"; then
     break
   fi
+  if [[ "$ERROR" == *"supported MSI token audience"* ]]; then
+    echo "$ERROR" >&2
+    echo "Cloud Shell can't sign in to storage by itself. Run: az login --use-device-code   and then this script again." >&2
+    exit 1
+  fi
   if [ "$attempt" -eq 18 ]; then
-    echo "Couldn't create the tfstate container. Wait a few minutes and run this script again." >&2
+    echo "$ERROR" >&2
+    echo "Couldn't create the tfstate container. If the message above is about permissions, wait a few minutes and run this script again." >&2
     exit 1
   fi
   sleep 10

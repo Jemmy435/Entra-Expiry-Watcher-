@@ -65,9 +65,13 @@ Short records of the choices that shape this project: what was decided, why, and
 
 The function calls Graph, Key Vault and Table Storage with `Invoke-RestMethod`. There are no modules to download (Flex Consumption has no managed dependencies), cold starts stay short, and every request goes through one small, tested wrapper that handles retries, `Retry-After` and error messages that never contain URLs.
 
-## 9. The function app is written with `azapi`
+## 9. The function app and the state table are written with `azapi`
 
-`azurerm_function_app_flex_consumption` always writes an `AzureWebJobsStorage` connection string, with an empty account key when the app uses an identity (see `ExpandSiteConfigFunctionFlexConsumptionApp` in the provider's source). The Functions host reads that string before the identity-based settings, and the storage account rejects keys anyway. Writing the site with `azapi_resource` sets exactly the identity-based settings and nothing else. Everything else stays on `azurerm`.
+`azurerm_function_app_flex_consumption` always writes an `AzureWebJobsStorage` connection string, with an empty account key when the app uses an identity (see `ExpandSiteConfigFunctionFlexConsumptionApp` in the provider's source). The Functions host reads that string before the identity-based settings, and the storage account rejects keys anyway. Writing the site with `azapi_resource` sets exactly the identity-based settings and nothing else.
+
+`azurerm_storage_table` creates the table through the table service. With shared keys off, that needs a data role, and an Owner doesn't have one on an account that was made a minute ago, so the first `terraform apply` would stop with a 403. Through Resource Manager the Owner role is enough.
+
+Everything else stays on `azurerm`.
 
 ## 10. App names are untrusted input
 

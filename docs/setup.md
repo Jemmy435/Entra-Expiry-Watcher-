@@ -39,6 +39,9 @@ Setting this up for a client? Read [For a client's tenant](#for-a-clients-tenant
 Open [Azure Cloud Shell](https://shell.azure.com) in Bash, signed in with the account from above. Terraform and the Azure CLI are already there.
 
 ```bash
+# The list should include 7.6. If the region isn't supported, pick another one here and in terraform.tfvars.
+az functionapp list-flexconsumption-runtimes --location southeastasia --runtime powershell --query '[].version' --output tsv
+
 git clone https://github.com/<owner>/<repository>.git watcher
 cd watcher/infra
 
@@ -185,6 +188,8 @@ az storage entity query --account-name "$SA" --table-name credstate --auth-mode 
 | What you see | Why, and what to do |
 |---|---|
 | `Audience … is not a supported MSI token audience` | Cloud Shell can't get a token for that service. Run `az login --use-device-code`, then repeat the command. If device code sign-in is blocked, run the same steps on a workstation with Terraform and the Azure CLI. |
+| `terraform apply` stops at something it just created (`not found`, `does not exist`) | Azure hadn't caught up yet. Run `plan` and `apply` again: it carries on where it stopped. |
+| `Forbidden` when you store a secret | The role that Terraform just gave you takes a few minutes to work. Wait five minutes and repeat. |
 | Terraform fails on the budget | The subscription doesn't support budgets. Set `monthly_budget = 0`. |
 | `RequestDisallowedByPolicy` | An Azure Policy blocks a resource. The message names the policy: ask its owner for an exemption, or set `location` or `tags` to match. |
 | The deploy workflow can't sign in (`AADSTS700213`) | GitHub's identity doesn't match. Compare the subject in the error with `terraform output github_subject`, and correct `github_repository`. |
@@ -197,7 +202,7 @@ az storage entity query --account-name "$SA" --table-name credstate --auth-mode 
 
 ```bash
 terraform destroy
-az group delete --name rg-tfstate
+az group delete --name rg-expwatch-tfstate
 ```
 
-`destroy` also removes the Graph permission and purges the Key Vault. Delete the Teams workflow and the two checks by hand.
+`destroy` also removes the Graph permission, purges the Key Vault and deletes everything in the watcher's resource group. The second command deletes the Terraform state, so run it last. Delete the Teams workflow and the two checks by hand.
