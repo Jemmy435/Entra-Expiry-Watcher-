@@ -69,19 +69,13 @@ The steps are in [docs/setup.md](docs/setup.md): build the Azure side with Terra
 
 ## Tests
 
+GitHub runs them on every push. To run them yourself:
+
 ```powershell
-Invoke-Pester ./tests -Output Detailed
+Invoke-Pester ./tests
 ```
 
-The tests need no tenant. A fake Azure in [tests/TestHelpers.ps1](tests/TestHelpers.ps1) answers the function's calls to Graph, Key Vault, Table Storage, Teams and Healthchecks.io, so whole runs are tested over days and even years:
-
-- the baseline, an alert when a tier changes, no repeat the day after, the Monday digest;
-- an Apple token that is renewed and has to warn again a year later;
-- more alerts than fit on one card, and Teams failing after the first card;
-- SAML certificates stored in each of the ways Microsoft documents;
-- one source failing while the others carry on, retries, and a digest that is made up a day late.
-
-`terraform test` in `infra` plans the Azure side with fake providers. It checks the exact text GitHub has to sign in with, and that nothing in GitHub is trusted unless you ask for it.
+For the Azure side, run `terraform test` in `infra`.
 
 ## ISO/IEC 27001:2022
 
